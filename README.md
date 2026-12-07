@@ -52,6 +52,7 @@ Le calcul tourne **dans le navigateur**, sur la carte graphique (WebGPU) quand e
 
 - **Pluie** : hyétogramme Chicago (par défaut : les hauteurs tombées sur 6 min, 30 min, 1 h… suivent la loi de Montana, b = 0,433 à Aix pour 100 ans), uniforme ou double triangle de Desbordes, intégré exactement à chaque pas de temps.
 - **Pluie nette** : méthode SCS Curve Number par maille. Le CN dépend de la classe COSIA et du groupe de sol, et il est ajusté selon l'humidité initiale (AMC I/II/III). Un multiplicateur de rétention permet de caler le modèle.
+- **Infiltration de l'eau en surface après la pluie** : sur une maille où il ne pleut plus, l'eau restée en surface s'infiltre au rythme de la capacité d'absorption du sol (Horton) : le sol boit la lame d'eau des versants et la décrue est rapide, comme observé sur les bassins raides. Dans le lit des cours d'eau, seuls les filets d'eau et les mares de moins de 30 cm s'infiltrent (en crue, le lit noyé n'absorbe presque rien). Rien sur le bâti, les surfaces imperméables et les plans d'eau ; pendant la pluie, la méthode SCS s'applique seule. Compté dans le bilan de masse.
 - **Écoulement** : équations « inertie locale » (Bates et al. 2010), avec la pondération θ = 0,9 de de Almeida et al. (2012) et un frottement de Manning semi-implicite. Le pas de temps est adaptatif (CFL 0,6). Un limiteur proportionnel des sorties de chaque maille garantit la positivité et la **conservation exacte de la masse**. Les bords sont des sorties libres.
 - **Préparation du relief** :
   - gravure du réseau BD TOPO en chemin 4-connexe (mailles reliées par un côté), puis **pente continue imposée vers l'aval** le long de chaque tronçon (sens tiré des altitudes BD TOPO) : les ponts et remblais percés d'une buse, que le MNT garde souvent comme un barrage (tablier interpolé), sont creusés jusqu'au niveau du lit amont, quelle que soit la maille (jusqu'à 15 m ; au-delà, vrai barrage conservé) ;
@@ -88,7 +89,7 @@ Le workflow `.github/workflows/deploy.yml` publie `dist/` sur **GitHub Pages** �
 ## Limites connues
 
 - La pluie de projet est uniforme dans l'espace (les crues rejouées utilisent la pluie des stations, variable par blocs d'≈ 1 km).
-- L'infiltration ne se poursuit pas sous l'eau stagnante. L'évaporation et les apports souterrains (karst) sont ignorés.
+- L'infiltration de l'eau en surface suit la capacité du sol (Horton), sans tenir compte de la remontée des nappes. L'évaporation et les apports souterrains (karst) sont ignorés.
 - Les ponts et buses ne sont repérés que sous un remblai visible dans le MNT (le LiDAR efface les tabliers de pont : un pont sans remblai laisse passer toute l'eau) et à 10 m de maille ou moins ; leurs dimensions sont estimées tant qu'elles ne sont pas saisies. Bassins de rétention, clapets et digues ne sont représentés que par le relief.
 - Le schéma « inertie locale » néglige l'accélération convective. Il est adapté aux plaines d'inondation, moins aux écoulements torrentiels très rapides.
 - Le modèle n'est pas encore calé sur des crues observées (Hydroportail, PPRI de l'Arc).

@@ -5,7 +5,7 @@
 //  qy[j*nx+i]     : face entre la maille (i, j-1) et (i, j). Positif vers le sud (j croissant).
 
 import { G, H_MIN, FROUDE_MAX, V_MAX, BOUNDARY_SLOPE, THETA } from './scheme.js';
-import { IA_RATIO, HORTON_P } from '../hydrology/scs.js';
+import { IA_RATIO, HORTON_P, NO_CAP } from '../hydrology/scs.js';
 import { zoneCum } from '../hydrology/rainField.js';
 import { applyCulverts } from './culvert.js';
 
@@ -85,11 +85,15 @@ export function sourceDepthRates(sources, flat, t, dx, out) {
   return out;
 }
 
+/** Hauteur (m) en dessous de laquelle l'eau du lit d'un cours d'eau s'infiltre après la pluie. */
+export const CHANNEL_INFIL_H = 0.3;
+
 export class CpuSolver {
   /**
    * @param {object} p  { nx, ny, dx, z, S, manning }
    */
-  constructor({ nx, ny, dx, z, S, manning, fc = null, m0 = 3, inflow = null, sources = null, rainZones = null, links = null }) {
+  constructor({ nx, ny, dx, z, S, manning, fc = null, m0 = 3, inflow = null, sources = null, rainZones = null, links = null, chan = null }) {
+    this.chan = chan; // mailles du lit des cours d'eau (pas d'infiltration de l'eau en surface)
     // Ouvrages sous les routes : [{ ku, kd, inv, a, b }]
     this.links = links?.length ? links : null;
     this.linkQmax = this.links ? new Float32Array(2 * this.links.length) : null;
@@ -125,6 +129,7 @@ export class CpuSolver {
     this.ratio = new Float32Array(N);
     this.outflow = 0; // m³ sortis par les bords
     this.rainVolume = 0; // m³ de pluie nette injectée
+    this.infilVolume = 0; // m³ d'eau de surface infiltrée (après la pluie)
   }
 
   /** Un pas de temps. rainDepth = pluie brute (m) tombée pendant dt, cumP = cumul (mm) au milieu du pas. */
@@ -206,7 +211,7 @@ export class CpuSolver {
     const c = dt / dx;
     const fc = this.fc;
     // Infiltration possible pendant ce pas, par m/s de capacité finale (loi de Horton)
-    let capDt = fc && rainDepth > 0 ? dt * (1 + (this.m0 - 1) * Math.exp(-cumP / HORTON_P)) : 0;
+    let capDt = fc ? dt * (1 + (this.m0 - 1) * Math.exp(-cumP / HORTON_P)) : 0;
     const rz = this.rz;
     if (rz) {
       // Pluie de chaque bloc pendant ce pas (m), cumul au milieu du pas (mm), infiltration possible
@@ -220,6 +225,8 @@ export class CpuSolver {
     }
     let hm = 0;
     let rain = 0;
+    let infil = 0;
+    const chan = this.chan;
     for (let j = 0; j < ny; j++) {
       const zRow = rz ? Math.floor(j / rz.bj) * rz.nzx : 0;
       for (let i = 0; i < nx; i++) {
@@ -244,6 +251,16 @@ export class CpuSolver {
             rain += r;
           }
         }
+        // Après l'averse, l'eau restée en surface s'infiltre (le sol boit la lame d'eau des
+        // versants) ; dans le lit des cours d'eau, seulement les filets d'eau et les mares de
+        // moins de CHANNEL_INFIL_H (en crue, le lit noyé n'absorbe presque rien)
+        if (fc && s >= 0 && hn > 0 && !(rainDepth > 0) && fc[k] < NO_CAP && !(chan && chan[k] && hn >= CHANNEL_INFIL_H)) {
+          const loss = Math.min(hn, fc[k] * capDt);
+          if (loss > 0) {
+            hn -= loss;
+            infil += loss;
+          }
+        }
         if (hn < 0) hn = 0;
         h[k] = hn;
         if (hn > hm) hm = hn;
@@ -260,6 +277,7 @@ export class CpuSolver {
       }
     }
     this.rainVolume += rain * dx * dx;
+    this.infilVolume += infil * dx * dx;
     if (this.flat) {
       const { cells } = this.flat;
       const r = sourceDepthRates(this.sources, this.flat, t - dt / 2, dx, this.rates);

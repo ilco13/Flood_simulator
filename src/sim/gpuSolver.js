@@ -4,7 +4,7 @@
 
 import { G, H_MIN, FROUDE_MAX, V_MAX, BOUNDARY_SLOPE, THETA, stableDt } from './scheme.js';
 import { IA_RATIO, HORTON_P, NO_CAP } from '../hydrology/scs.js';
-import { normalizeSources, flattenSources, sourceDepthRates } from './cpuSolver.js';
+import { normalizeSources, flattenSources, sourceDepthRates, CHANNEL_INFIL_H } from './cpuSolver.js';
 import { MAX_ZONES, zoneCum } from '../hydrology/rainField.js';
 import { fluxFields } from './flux.js';
 import { CD_PRESSURE, Q_SMOOTH } from './culvert.js';
@@ -177,16 +177,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>,
       rain = zr.x * P.dt / 1000.0;
       cumP = zr.y + zr.x * (P.t - 0.5 * P.dt - P.tb);
     }
+    // Capacité d'infiltration pendant le pas (Horton : C.p0 = m0, C.p1 = P*)
+    let cap = abs(sf.y) * P.dt * (1.0 + (C.p0 - 1.0) * exp(-cumP / C.p1));
     if (rain > 0.0 && s >= 0.0) {
       let x = cumP - C.ia * s;
       var r = 0.0;
       if (x > 0.0) {
         r = rain * (1.0 - (s * s) / ((x + s) * (x + s)));
       }
-      // Plafond d'infiltration (Horton) : l'excédent de pluie ruisselle (C.p0 = m0, C.p1 = P*)
-      let cap = sf.y * P.dt * (1.0 + (C.p0 - 1.0) * exp(-cumP / C.p1));
+      // Plafond d'infiltration : l'excédent de pluie ruisselle
       r = max(r, rain - cap);
       hn = hn + r;
+    }
+    // Après l'averse, l'eau restée en surface s'infiltre ; dans le lit des cours d'eau (capacité
+    // négative), seulement les filets d'eau et les mares de moins de ${CHANNEL_INFIL_H} m
+    if (s >= 0.0 && rain <= 0.0 && sf.y != 0.0 && sf.y < 1.0e8 && (sf.y > 0.0 || hn < ${CHANNEL_INFIL_H})) {
+      hn = hn - cap;
     }
     hn = max(hn, 0.0);
     h[k] = hn;
@@ -320,7 +326,7 @@ fn main() {
 `;
 
 export class GpuSolver {
-  constructor(device, { nx, ny, dx, z, S, manning, fc = null, m0 = 3, inflow = null, sources = null, rainZones = null, links = null }, gauges) {
+  constructor(device, { nx, ny, dx, z, S, manning, fc = null, m0 = 3, inflow = null, sources = null, rainZones = null, links = null, chan = null }, gauges) {
     this.links = links?.length ? links : null;
     this.rz = rainZones;
     this.rzData = new Float32Array(4 * MAX_ZONES);
@@ -391,7 +397,8 @@ export class GpuSolver {
     const sfc = new Float32Array(2 * N);
     for (let k = 0; k < N; k++) {
       sfc[2 * k] = S[k];
-      sfc[2 * k + 1] = fc ? fc[k] : NO_CAP;
+      // lit des cours d'eau : capacité négative (pas d'infiltration de l'eau en surface)
+      sfc[2 * k + 1] = fc ? (chan && chan[k] ? -fc[k] : fc[k]) : NO_CAP;
     }
     q.writeBuffer(this.bufs.S, 0, sfc);
     if (this.flat) q.writeBuffer(this.bufs.src, 0, Uint32Array.from(this.flat.cells));

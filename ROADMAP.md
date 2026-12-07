@@ -13,6 +13,7 @@ Légende : `[x]` fait · `[ ]` à faire.
 - [x] Pluies de référence du lieu (stations Météo-France, Gumbel, abattement spatial)
 - [x] Type de sol automatique (SoilGrids) ; humidité sec / normal / saturé
 - [x] Plafond d'infiltration selon l'intensité de la pluie (Horton)
+- [x] Infiltration de l'eau restée en surface après la pluie (décrue rapide des bassins raides, remarque d'un expert local) : Verdalaï, 80 mm en 1 h, pic inchangé, retour à 10 % du pic en 50 min au lieu de 60, plus de débit ni d'eau en surface après 4 h (avant : 0,2 m³/s et 0,035 km² de flaques après 5 h). Pendant la pluie et dans les lits en crue, rien ne change (une première version, active aussi pendant la pluie et dans les lits, faisait perdre 15 à 40 % du pic aux rivières : écartée). Touloubre (80 mm en 3 h, pic après la fin de la pluie) : −7 %.
 - [x] Bâtiments et murs dessinés à la main, pris en compte dans le calcul et la coupe
 - [x] Résultats : hauteurs, débits et flèches, ruissellement, coupe en travers, enregistrement
 - [x] Comparaison de scénarios : tableau, analyse rédigée, carte des écarts

@@ -41,7 +41,7 @@ export class CpuBackend {
   }
   massBalance() {
     const s = this.solver;
-    return { rain: s.rainVolume, out: s.outflow, stored: s.storedVolume() };
+    return { rain: s.rainVolume, out: s.outflow + s.infilVolume, stored: s.storedVolume(), infil: s.infilVolume };
   }
 }
 

@@ -466,5 +466,5 @@ export function buildModel({ grid, terrain, classes, spc = 1, soilGroup, amc, ra
   if (ch) for (let k = 0; k < manning.length; k++) if (ch[k] && manning[k] > N_CHANNEL) manning[k] = N_CHANNEL;
   const bf = terrain.bldFrac;
   if (bf) for (let k = 0; k < manning.length; k++) if (bf[k] > 0 && bf[k] < 1) manning[k] += 0.2 * bf[k];
-  return { nx: grid.nx, ny: grid.ny, dx: grid.dx, z: terrain.z, S, manning, fc, m0: hortonM0(amc) };
+  return { nx: grid.nx, ny: grid.ny, dx: grid.dx, z: terrain.z, S, manning, fc, m0: hortonM0(amc), chan: terrain.channel || null };
 }

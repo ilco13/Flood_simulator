@@ -351,6 +351,35 @@ await test("plafond d'infiltration : un orage intense ruisselle même sur un sol
   assert.ok(Math.abs(d - q) < 0.15 * q + 0.5, `diagnostic ${d.toFixed(1)} vs ${q.toFixed(1)}`);
 });
 
+await test("après la pluie, l'eau en surface s'infiltre au rythme de la capacité du sol", async () => {
+  // Cuvette fermée, plane, sol à 10 mm/h : 40 mm tombent en 30 min (le sol en absorbe une partie),
+  // puis 1 h sans pluie : la lame restante baisse de ≈ 10 mm/h × facteur de Horton.
+  const nx = 12, ny = 12, dx = 10, N = nx * ny;
+  const z = new Float32Array(N).fill(100);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) z[j * nx + i] = 200;
+  const S = new Float32Array(N).fill(5);
+  const fc = new Float32Array(N).fill(10 / 3.6e6);
+  const b = new CpuBackend({ nx, ny, dx, z, S, manning: new Float32Array(N).fill(0.05), fc, m0: 1 }, []);
+  const hy = makeHyetograph({ totalMm: 40, durationH: 0.5, shape: 'uniform' });
+  const depth = async () => {
+    const h = await b.readDepth();
+    let v = 0;
+    for (let k = 0; k < N; k++) v += h[k];
+    return (v / N) * 1000; // mm
+  };
+  await simulate(b, { hyeto: hy, totalTime: 1800, gaugeEvery: 300, snapshotEvery: 1800 });
+  const d0 = await depth();
+  await simulate(b, { hyeto: hy, totalTime: 1800 + 1800, gaugeEvery: 300, snapshotEvery: 3600 });
+  const d1 = await depth();
+  assert.ok(d0 > 10, `lame à la fin de la pluie ${d0.toFixed(1)} mm`);
+  // les mailles de bord (relevées) n'ont pas d'eau : moyenne sur 100 mailles intérieures sur 144
+  const drop = ((d0 - d1) * N) / 100;
+  assert.ok(Math.abs(drop - 5) < 0.6, `baisse en 30 min sans pluie ${drop.toFixed(2)} mm (attendu 5)`);
+  const m = b.massBalance();
+  assert.ok(Math.abs(m.rain - m.out - m.stored) < 1e-6 * m.rain, `bilan ${JSON.stringify(m)}`);
+  assert.ok(m.infil > 0);
+});
+
 await test("apport d'une rivière : volume injecté conservé (bilan de masse)", async () => {
   const nx = 30, ny = 10, dx = 10, N = nx * ny;
   const z = new Float32Array(N);
